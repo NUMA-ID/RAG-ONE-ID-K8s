@@ -187,3 +187,29 @@ gagner du temps. Mesure : 3 appels et 63,6 s contre 1 appel et 32-38 s avec
 Qwen3.8-Flash-Next, parce que le modèle de code ne respecte pas la règle
 « un produit n'est pas un client ». Revenu au raisonneur, commentaire laissé
 dans le manifest.
+## 2026-11-24 — Bascule 1.6.1 : outils RAG « suivi produits » (PRJ-RAG-021)
+
+Image `1.6.1`, digest `sha256:bc4ef82bc09e8d543e89fa65013aec55a088b28f39cc40cff53f0c429b7ff8e3` (identique au pod). Commits applicatifs `94064ff` (code/tests/docs) + `35c3bc4` (bump version). GO PROD écrit reçu le 24/11/2026.
+
+**Contenu** : deux outils RAG `compter_produits` / `chercher_produits`
+(agent/tools.py, exposés sans condition `CRM_URL`, lecture de
+`crm_support_full`) : 943 tests verts, prompt système 4 539 → 4 593
+caractères (marge 7 sous le plafond 4 600) avec deux nouvelles règles de
+sélection — « combien de X chez le client (produit déployé) » et « nom de
+personne sans contexte → UNE question (client ou technicien ONE ID ?) ».
+Réorientation de l'exposition 020 : le suivi produits ne dépend plus du CRM
+live (injoignable du cluster) ; la route/tunnel CRM reste reportée.
+
+**Vérification en conditions réelles (pod, trois questions)** :
+- « combien de postes sont en service chez le compte ONEID MTP - BESOINS
+  INTERNES ? » → **375 In Service**, répartition 417 (375/26/12/4) — chiffres
+  exacts de `crm_support_full`.
+- « chez ONE ID ? » → `client_non_resolu` → question de clarification avec 3
+  comptes (ONEID TLS / ONEID MTP / ONE DIRECT) — ambiguïté gérée.
+- « combien de tickets sont ouverts chez Yvan Prunier ? » → question
+  « client ou technicien ? » (`clarification: true`) — la nouvelle règle
+  oriente la recherche au lieu de deviner.
+
+Rollback : `set image … :1.6.0` (image encore sur le nœud,
+`imagePullPolicy: IfNotPresent`). `llm_settings` (PVC) non impactée : pas de
+reconfiguration de clé LLM.
