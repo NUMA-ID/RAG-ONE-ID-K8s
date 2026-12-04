@@ -52,6 +52,15 @@ spec:
               value: "unsloth-oneid/Qwen3.8-Flash-Next"
             - name: RAG_AGENT_MAX_TOKENS
               value: "1500"
+            # --- Jeton partagé avec le worker de synchro (scripts/worker_sync_djinn.py,
+            #     sur djinn-bot). Comparaison à temps constant côté API ; absente, les
+            #     routes /api/worker/* rendent 503 `worker_non_configure`. Le secret est
+            #     créé côté cluster (rag-sync-worker, clé `token`) et non dans ce dépôt. ---
+            - name: SYNC_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: rag-sync-worker
+                  key: token
             # --- LLM interne : le client utilise son défaut code https://llm.one-id.fr
             #     si non câblé ; renseigné ici pour lisibilité / évolution éventuelle. ---
             - name: LLM_BASE_URL
