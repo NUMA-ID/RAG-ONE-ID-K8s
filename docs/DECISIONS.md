@@ -213,3 +213,27 @@ live (injoignable du cluster) ; la route/tunnel CRM reste reportée.
 Rollback : `set image … :1.6.0` (image encore sur le nœud,
 `imagePullPolicy: IfNotPresent`). `llm_settings` (PVC) non impactée : pas de
 reconfiguration de clé LLM.
+
+
+## 2026-12-07 — Bascule 1.7.0 puis 1.7.1 (bouton de synchro, agent commercial)
+
+**1.7.0** (commit `abab598`) : file de jobs + bouton de mise à jour,
+`/api/agent-commercial`, mode Graph app-only, correctif `client_non_resolu`.
+Digest `sha256:8aa825a9…`. Déployée, puis **remplacée dans l'heure**.
+
+**Défaut trouvé en recette** : `/api/agent-commercial` rendait `answer` vide.
+Cause mesurée dans le pod : la boucle ne lisait le texte que dans
+`parametres["texte"]`, alors que le modèle nommait le champ `message` puis
+`contenu` selon l'appel — trois variantes, trois réponses justes jetées.
+
+**1.7.1** (commit `a35848d`) : helper `_texte_de_reponse()` aux deux endroits
+concernés, 7 tests. Digest `sha256:51ed9c3f…`, identique au pod. Recette :
+agent commercial **711 caractères** en 7 s, agent documentaire 4 s.
+
+**Suite opérationnelle** : le payload PROD n'avait pas le SIRET ni les contacts
+(le backfill du lot 024 avait tourné sur le Qdrant de préprod). Rattrapage lancé
+depuis djinn-bot via `--backfill-payload` sur le Qdrant du cluster
+(`port-forward 16333`) : 2 852 comptes, 4 520 contacts ; progression mesurée
+648 comptes enrichis en ~6 min, `set_payload` sans ré-embedding.
+
+**Rollback** : `kubectl -n numa set image deploy/rag-id rag-id=…/rag-id:1.6.1`.
