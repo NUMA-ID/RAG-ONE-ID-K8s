@@ -237,3 +237,32 @@ depuis djinn-bot via `--backfill-payload` sur le Qdrant du cluster
 648 comptes enrichis en ~6 min, `set_payload` sans ré-embedding.
 
 **Rollback** : `kubectl -n numa set image deploy/rag-id rag-id=…/rag-id:1.6.1`.
+
+## 2026-12-08 — Bascule 1.7.2 (garde-fou de cible du worker de synchro)
+
+**Choix** : le worker de djinn-bot écrit vers son propre `QDRANT_URL`, pas
+vers le Qdrant du pod, et les deux ne partagent aucune route réseau. Le pod
+expose donc `GET /api/worker/preuve-qdrant` (même jeton que `claim`/`result`)
+qui renvoie les compteurs **qu'il lit lui-même** de ses collections ; le
+worker les compare aux siens avant toute exécution et refuse en
+`echec`/`cible_incoherente` si divergence, lecture impossible ou endpoint
+injoignable.
+
+**Raison** : un lancement manuel du 08/12 a écrit dans le Qdrant de préprod
+(unité sans `QDRANT_URL`, défaut `127.0.0.1:6333`) tout en affichant
+`prospect ok`. Le rapport de synchro ne peut plus indiquer `ok` sur le mauvais
+Qdrant : c'est la seule preuve possible entre les deux hôtes, qui ne se voient
+pas.
+
+**Écarté** : exposer le Qdrant du pod à djinn-bot (ouverture réseau), ou un
+compteur calculé par un seul côté (le worker aurait pu comparer sa vue contre
+la sienne). Le tunnel `rag-qdrant-tunnel.service` (16333 → `svc/qdrant:6333`,
+`/usr/local/bin/kubectl`) reste la voie d'écriture ; le contrôle est
+indépendant de cette voie.
+
+**Vérification** : 1 021 tests verts (9 nouveaux : refus de cible divergente,
+cible attestée, 503/401/attestation neutre), ruff propre, commit `3d5a581`.
+
+**Rollback** : `kubectl -n numa set image deploy/rag-id rag-id=…/rag-id:1.7.1`
+(image encore sur le nœud, `imagePullPolicy: IfNotPresent`). `llm_settings`
+(PVC) non impactée : pas de reconfiguration de clé LLM.
