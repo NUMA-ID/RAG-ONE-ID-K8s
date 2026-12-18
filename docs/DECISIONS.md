@@ -266,3 +266,46 @@ cible attestée, 503/401/attestation neutre), ruff propre, commit `3d5a581`.
 **Rollback** : `kubectl -n numa set image deploy/rag-id rag-id=…/rag-id:1.7.1`
 (image encore sur le nœud, `imagePullPolicy: IfNotPresent`). `llm_settings`
 (PVC) non impactée : pas de reconfiguration de clé LLM.
+
+## 2026-12-18 — Bascule 1.8.0 : console B, retours utilisateurs, modèle Qwen4
+
+**Décidé** : déployer l'image `apicall.one-id.fr/numa/rag-id:1.8.0`
+(commit applicatif `2b8d540`, fusion `prj-rag-029-console-carbon` sur `main`),
+digest **`sha256:f1c55ffd226768bd198377864fc4681a544abe3ae1a33b2bb9a8fe47b8601458`**
+— digest du pod vérifié **identique** à celui du push.
+
+Contenu de la bascule : refonte visuelle « console Carbon » (variante B :
+mât 48 px, rail d'icônes 64 px, tiroir de 280 px pour l'historique, grille
+60/40, panneau de droite masquable), collecte des retours utilisateurs et
+panneau administrateur « Retours utilisateurs », et bascule du modèle LLM sur
+**Qwen4-35B-A3B** servi par le GB10.
+
+**Configuration changée** (`04-deployment-rag-id.yaml`) : image `1.7.2` →
+`1.8.0` ; `RAG_AGENT_MODEL` → `unsloth-oneid/unsloth/Qwen4-35B-A3B-GGUF`
+(identifiant qualifié exact de `GET /v1/models`, le nom sans préfixe provider
+ne route pas) ; ajout de `LLM_MODEL` à la même valeur pour lisibilité — la
+table `llm_settings` du PVC **prime** sur cette variable.
+
+**Données** : mise à jour de `llm_settings` dans le pod (une seule colonne
+`model`, `unsloth-oneid/Qwen3.8-Flash-Next` → `unsloth-oneid/unsloth/Qwen4-35B-A3B-GGUF`,
+clé chiffrée conservée : 140 octets avant et après). Résolution effective
+vérifiée : `source: db`, modèle Qwen4, clé présente.
+
+**Vérifications post-rollout** : pod `Running`, image du pod = celle du push ;
+`/api/version` → `1.8.0` ; `/api/health` public → 200 ; `/` public → 200,
+87 618 octets (même taille que dans le pod) avec les marqueurs de la refonte ;
+les huit fichiers statiques sont servis à des tailles identiques à leur disque
+dont `vendor/marked.min.js` (35 479 o) et `vendor/purify.min.js` (21 496 o) ;
+bout en bout dans le pod : `POST /api/query` → 200 en 14,4 s (5 sources citées),
+`POST /api/agent` → 200 en 1,9 s (réponse de comptage directe, chemin court
+attendu). Tests applicatifs : **1 039 passed** sur `main` avant build.
+
+**Relevé, sans impact** : `/healthz` public renvoie 404 — cette application
+n'expose que `/api/health` (`api/main.py`), la référence `/healthz` venant
+d'une autre app. `/api/version` affiche `nb_pages=0` : `data/onenote_registry.json`
+n'existe pas sur le PVC prod, état déjà documenté.
+
+**Rollback** : `kubectl -n numa set image deploy/rag-id rag-id=apicall.one-id.fr/numa/rag-id:1.7.2`
+(image encore sur le nœud) **et** remise de la colonne `model` de
+`llm_settings` à `unsloth-oneid/Qwen3.8-Flash-Next`, sans quoi le pod
+1.7.2 redemanderait un modèle que son code ne nomme pas.

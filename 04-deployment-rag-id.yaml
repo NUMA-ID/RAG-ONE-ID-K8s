@@ -28,7 +28,7 @@ spec:
         fsGroup: 10001  # Permet au groupe 10001 d'écrire sur les PVC montées
       containers:
         - name: rag-id
-          image: apicall.one-id.fr/numa/rag-id:1.7.2
+          image: apicall.one-id.fr/numa/rag-id:1.8.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -41,17 +41,24 @@ spec:
             #     crm_support_full = backfill 5 ans (29 929 points, 21 972 tickets). ---
             - name: CRM_SOLUTIONS_COLLECTION
               value: "crm_support_full"
-            # --- Modèle de l'agent (boucle JSON à outils) : Qwen3.8-Flash-Next.
-            #     Tentative du 23/11 de revenir au modèle de code pour gagner du
-            #     temps : RÉFUTÉE par la mesure. Même question, même prompt :
-            #     Qwen3.8 → 1 appel d'outil, 8 tickets, 32-38 s ; qwen3-coder-30b
-            #     → 3 appels (deux « aucun ticket » puis OneNote), 63,6 s. Le
-            #     modèle de code n'applique pas la règle « un produit n'est pas un
-            #     client ». On garde le raisonneur pour l'agent. ---
+            # --- Modèle de l'agent (boucle JSON à outils) : depuis le 18/12/2026
+            #     Qwen4-35B-A3B, service sur le GB10 derrière le gateway.
+            #     Historique : le 23/11, la tentative de revenir au modèle de code
+            #     (qwen3-coder-30b-a3b) avait été RÉFUTÉE par la mesure — même
+            #     question, même prompt : Qwen3.8 → 1 appel d'outil, 8 tickets,
+            #     32-38 s ; qwen3-coder-30b → 3 appels (deux « aucun ticket » puis
+            #     OneNote), 63,6 s, car il n'applique pas la règle « un produit
+            #     n'est pas un client ». L'identifiant doit être le nom qualifié
+            #     exact de GET /v1/models (voir docs/EXPLOITATION.md). ---
             - name: RAG_AGENT_MODEL
-              value: "unsloth-oneid/Qwen3.8-Flash-Next"
+              value: "unsloth-oneid/unsloth/Qwen4-35B-A3B-GGUF"
             - name: RAG_AGENT_MAX_TOKENS
               value: "1500"
+            # --- Modèle de génération : la table `llm_settings` du PVC prime sur
+            #     cette variable (cf generation/llm_config.py) ; la bascule se fait
+            #     par une mise à jour de cette table dans le pod, pas ici. ---
+            - name: LLM_MODEL
+              value: "unsloth-oneid/unsloth/Qwen4-35B-A3B-GGUF"
             # --- Jeton partagé avec le worker de synchro (scripts/worker_sync_djinn.py,
             #     sur djinn-bot). Comparaison à temps constant côté API ; absente, les
             #     routes /api/worker/* rendent 503 `worker_non_configure`. Le secret est
